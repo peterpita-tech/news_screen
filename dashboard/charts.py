@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import csv
+import io
 import re
 from datetime import datetime, timedelta
 
@@ -29,6 +31,42 @@ def _scale(series, k):
 
 def _s(name, color, data, kind="line"):
     return {"name": name, "color": color, "type": kind, "data": data}
+
+
+SHILLER_URL = "https://raw.githubusercontent.com/datasets/s-and-p-500/main/data/data.csv"
+
+
+def shiller_valuation(spx: dict | None = None) -> dict:
+    """S&P 500 本益比（TTM）與 CAPE：Shiller 官方月資料（datasets/s-and-p-500 每月轉成 CSV）。
+
+    盈餘公布有落後，尚未公布的月份沿用最新一期 TTM EPS；最新一點再依 S&P 500 最新收盤價換算。
+    """
+    rows = list(csv.DictReader(io.StringIO(fetchers.http_get(SHILLER_URL, timeout=30).decode("utf-8", "replace"))))
+
+    def num(r, k):
+        try:
+            return float(r[k])
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    pe, cape, eps, eps_asof, price = [], [], None, None, None
+    for r in sorted(rows, key=lambda x: x["Date"]):
+        p, e, c = num(r, "SP500"), num(r, "Earnings"), num(r, "PE10")
+        if e and e > 0:
+            eps, eps_asof = e, r["Date"][:7]
+        if p and eps:
+            pe.append((r["Date"], round(p / eps, 2)))
+        if p and c:
+            cape.append((r["Date"], c))
+            price = p
+    # 格式改變或停止更新時視為失敗，改用備援來源
+    if not pe or not cape or (datetime.now() - datetime.strptime(min(pe[-1][0], cape[-1][0]), "%Y-%m-%d")).days > 100:
+        raise RuntimeError("Shiller 資料缺漏或已停止更新")
+    if spx and spx.get("close") and spx["dates"][-1] > pe[-1][0]:
+        d, close = spx["dates"][-1], spx["close"][-1]
+        pe.append((d, round(close / eps, 2)))
+        cape.append((d, round(cape[-1][1] * close / price, 2)))
+    return {"pe": pe, "cape": cape, "src": "Shiller", "eps_asof": eps_asof}
 
 
 def multpl_table(path: str) -> list[tuple[str, float]]:
@@ -148,6 +186,7 @@ def build(fred: dict, yahoo: dict, valuation: dict, fwd_pe: dict | None) -> dict
     # 05 S&P 500 估值
     pe = valuation.get("pe") or []
     cape = valuation.get("cape") or []
+    src = valuation.get("src", "multpl.com")
     y10 = dict(g("DGS10"))
     erp = []
     for d, v in pe:
@@ -156,12 +195,12 @@ def build(fred: dict, yahoo: dict, valuation: dict, fwd_pe: dict | None) -> dict
             erp.append((d, 100 / v - ys[0]))
     kpis = []
     if pe:
-        kpis.append({"label": "本益比（TTM）", "value": f"{pe[-1][1]:.1f}x", "asof": pe[-1][0], "src": "multpl.com"})
+        kpis.append({"label": "本益比（TTM）", "value": f"{pe[-1][1]:.1f}x", "asof": pe[-1][0], "src": src + (f"，EPS 至 {valuation['eps_asof']}" if valuation.get("eps_asof") else "")})
     if fwd_pe and fwd_pe.get("value"):
         kpis.append({"label": "預估本益比（NTM）", "value": f"{float(fwd_pe['value']):.1f}x", "asof": fwd_pe.get("asof"),
                      "src": fwd_pe.get("note", "")})
     if cape:
-        kpis.append({"label": "Shiller CAPE", "value": f"{cape[-1][1]:.1f}x", "asof": cape[-1][0], "src": "multpl.com"})
+        kpis.append({"label": "Shiller CAPE", "value": f"{cape[-1][1]:.1f}x", "asof": cape[-1][0], "src": src})
     if erp:
         kpis.append({"label": "盈餘殖利率 − 10Y", "value": f"{erp[-1][1]:+.2f}%", "asof": erp[-1][0], "src": "1/PE(TTM) − DGS10"})
     panels.append({
@@ -177,9 +216,10 @@ def build(fred: dict, yahoo: dict, valuation: dict, fwd_pe: dict | None) -> dict
             ]},
         ],
         "defs": [
-            ("本益比（TTM）", "股價 ÷ 過去 12 個月實際每股盈餘。"),
+            ("本益比（TTM）", "股價 ÷ 過去 12 個月每股盈餘（GAAP）。盈餘公布有時間差，尚未公布的月份沿用最新一期 EPS，日後會修正。"),
             ("預估本益比（NTM）", "股價 ÷ 未來 12 個月分析師預估每股盈餘；> 21x 一級警訊、> 22.5x 二級警訊。"),
-            ("Shiller CAPE", "股價 ÷ 過去 10 年經通膨調整的平均盈餘，衡量長期估值。"),
+            ("Shiller CAPE", "股價 ÷ 過去 10 年經通膨調整的平均盈餘，衡量長期估值。最新一點由最近一期 CAPE 依 S&P 500 收盤價變動推算。"),
+            ("資料來源", "Robert Shiller 官方月資料（shillerdata.com，經 datasets/s-and-p-500 轉檔）；無法取得時改用 multpl.com。"),
             ("盈餘殖利率 − 10Y", "股票盈餘殖利率減 10 年期美債殖利率；越低代表股票相對債券越貴。"),
         ],
     })

@@ -33,6 +33,9 @@ def main():
     print(f"FRED 圖表序列：{len(fc)} 個")
     fx = data.get("fred_ext") or {}
     print(f"FRED 擴充序列：{len(fx.get('series', {}))} 個（新抓 {fx.get('fetched', 0)}、沿用 {fx.get('reused', 0)}，抓取時間 {(fx.get('index') or {}).get('fetched_at')}）")
+    for p in (data.get("charts") or {}).get("panels", []):
+        if p["id"] == "valuation":
+            print("S&P 500 估值：" + "、".join(f"{k['label']} {k['value']}（{k.get('asof')}）" for k in p["kpis"]))
     a = data.get("article_stats") or {}
     print(f"新聞內文節錄：沿用 {a.get('reused', 0)}、新抓 {a.get('fetched', 0)}、失敗 {a.get('failed', 0)}")
     mk = data.get("market") or {"rows": []}

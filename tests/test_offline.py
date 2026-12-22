@@ -124,6 +124,28 @@ class FredExtTests(unittest.TestCase):
         fx.build([], store.__getitem__, fetch, t0 + timedelta(hours=30))
         self.assertTrue(calls)
 
+class ValuationTests(unittest.TestCase):
+    HEAD = "Date,SP500,Dividend,Earnings,Consumer Price Index,Long Interest Rate,Real Price,Real Dividend,Real Earnings,PE10\n"
+
+    def _run(self, months_ago, spx=None):
+        from datetime import datetime, timedelta
+        from dashboard import charts
+        now = datetime.now().replace(day=1)
+        ds = [(now - timedelta(days=30 * k)).strftime("%Y-%m-01") for k in (months_ago + 2, months_ago)]
+        body = self.HEAD + f"{ds[0]},6000,,300,,,,,,40\n{ds[1]},6600,,,,,,,,44\n"
+        with mock.patch.object(fetchers, "http_get", return_value=body.encode()):
+            return ds, charts.shiller_valuation(spx)
+
+    def test_carry_eps_and_live_point(self):
+        ds, v = self._run(0, {"dates": ["2999-01-02"], "close": [6900.0]})
+        self.assertEqual(v["pe"], [(ds[0], 20.0), (ds[1], 22.0), ("2999-01-02", 23.0)])
+        self.assertEqual(v["cape"][-1], ("2999-01-02", 46.0))
+        self.assertEqual(v["eps_asof"], ds[0][:7])
+
+    def test_stale_source_is_rejected(self):
+        with self.assertRaises(RuntimeError):
+            self._run(6)
+
 if __name__ == "__main__":
     unittest.main()
 

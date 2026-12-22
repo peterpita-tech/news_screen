@@ -165,16 +165,20 @@ def collect(demo: bool = False, cache_dir: Path | None = None) -> dict:
             if isinstance(v, float):
                 r[k] = round(v, 4 if k == "last" else 2)
 
-    # S&P 500 本益比 / Shiller CAPE（multpl.com 月表）
+    # S&P 500 本益比 / Shiller CAPE（Shiller 官方資料；備援 multpl.com）
     valuation = {}
     if demo:
         valuation = dm.valuation()
     else:
-        for key, path in (("pe", "s-p-500-pe-ratio"), ("cape", "shiller-pe")):
-            try:
-                valuation[key] = charts.multpl_table(path)
-            except Exception as e:  # noqa: BLE001
-                errors.append(f"multpl {path}：{str(e)[:100]}")
+        try:
+            valuation = charts.shiller_valuation(yahoo.get("^GSPC"))
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"Shiller 估值資料（改用 multpl 備援）：{str(e)[:100]}")
+            for key, path in (("pe", "s-p-500-pe-ratio"), ("cape", "shiller-pe")):
+                try:
+                    valuation[key] = charts.multpl_table(path)
+                except Exception as e2:  # noqa: BLE001
+                    errors.append(f"multpl {path}：{str(e2)[:100]}")
     chart_data = charts.build(fred, yahoo, valuation, manual.get("spx_fwd_pe"))
     chart_data["monitor"] = charts.build_monitor(fred, yahoo)
     fred_cat = fred_catalog.build(errors, dm.fred_catalog_get if demo else None)
@@ -194,7 +198,7 @@ def collect(demo: bool = False, cache_dir: Path | None = None) -> dict:
         for r in ind_rows:
             if r["key"] == "spx_pe":
                 d, v = valuation["pe"][-1]
-                r["note"] = (r.get("note") or "") + f"｜本益比（TTM）{v:.1f}x（{d}，multpl.com）"
+                r["note"] = (r.get("note") or "") + f"｜本益比（TTM）{v:.1f}x（{d}，{valuation.get('src', 'multpl.com')}）"
     sc = scenarios.evaluate(ind_rows)
 
     by_sym = {r["symbol"]: r for r in rows}

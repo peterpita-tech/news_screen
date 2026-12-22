@@ -65,7 +65,7 @@ function renderSet(set) {
   const box = $(sel);
   if (!box || !LQ.data) return;
   const ps = LQ.data[key] || [];
-  if (set === "liquidity") $("#lqMeta").textContent = `資料時間 ${LQ.data.generated_at}（FRED、multpl.com、Yahoo Finance）`;
+  if (set === "liquidity") $("#lqMeta").textContent = `資料時間 ${LQ.data.generated_at}（FRED、Shiller、Yahoo Finance）`;
   if (!ps.length) { box.innerHTML = '<div class="ev-empty">尚無圖表資料</div>'; return; }
   box.innerHTML = ps.map(panelHtml).join("");
   for (const p of ps) if (LQ.open[p.id]) drawPanel(p);
