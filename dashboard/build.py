@@ -167,6 +167,7 @@ def collect(demo: bool = False) -> dict:
     chart_data = charts.build(fred, yahoo, valuation, manual.get("spx_fwd_pe"))
     chart_data["monitor"] = charts.build_monitor(fred, yahoo)
     fred_cat = fred_catalog.build(errors, dm.fred_catalog_get if demo else None)
+    chart_data["monitor"] += charts.build_ramp(fred_cat["series"])
     chart_data["overview"] = charts.build_overview(yahoo)
 
     ctx = indicators.Ctx(yahoo, fred, manual)

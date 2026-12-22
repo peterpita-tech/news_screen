@@ -70,6 +70,15 @@ class BuildTests(unittest.TestCase):
         self.assertIsNotNone(by["erp"]["value"])
 
 
+    def test_ramp_panels(self):
+        from dashboard import charts
+        data = [[f"2025-{m:02d}-01", 40.0 + m] for m in range(1, 13)] + [["2026-01-01", 55.0]]
+        ps = charts.build_ramp({"RAMPAIALL": {"data": data}, "RAMPAIOPENAI": {"data": data[:1]}})
+        self.assertEqual([p["id"] for p in ps], ["m-ramp"])  # 缺資料的面板不顯示
+        self.assertEqual(ps[0]["kpis"][0]["value"], "55.0%")
+        self.assertIn("月變動 +3.0 pp、年變動 +14.0 pp", ps[0]["kpis"][0]["asof"])
+        self.assertEqual(charts.build_ramp({}), [])
+
 if __name__ == "__main__":
     unittest.main()
 

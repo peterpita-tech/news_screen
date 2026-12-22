@@ -72,8 +72,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if path == "/fred.json" and (CACHE_DIR / "fred.json").exists():
-            body = (CACHE_DIR / "fred.json").read_bytes()
+        if path in ("/fred.json", "/charts.json") and (CACHE_DIR / path[1:]).exists():
+            body = (CACHE_DIR / path[1:]).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")

@@ -75,6 +75,21 @@ CATALOG = [
     # 財政
     ("GFDEBTN", "聯邦政府債務", "財政", "百萬美元"), ("GFDEGDQ188S", "聯邦債務占 GDP", "財政", "%"),
     ("FYFSD", "聯邦財政盈餘 / 赤字（年）", "財政", "百萬美元"),
+    # 企業 AI 採用率（Ramp AI Index，Ramp 透過 FRED 發布；使用時須註明出處）
+    ("RAMPAIALL", "Ramp AI 採用率：整體", "AI 採用", "%"),
+    ("RAMPAIANTHROPIC", "Ramp AI 採用率：Anthropic", "AI 採用", "%"),
+    ("RAMPAIOPENAI", "Ramp AI 採用率：OpenAI", "AI 採用", "%"),
+    ("RAMPAIXAI", "Ramp AI 採用率：xAI", "AI 採用", "%"),
+    ("RAMPAITECH", "Ramp AI 採用率：資訊業", "AI 採用", "%"),
+    ("RAMPAIFINANCE", "Ramp AI 採用率：金融保險", "AI 採用", "%"),
+    ("RAMPAIMANUFACTURING", "Ramp AI 採用率：製造業", "AI 採用", "%"),
+    ("RAMPAIRETAIL", "Ramp AI 採用率：零售業", "AI 採用", "%"),
+    ("RAMPAICONSTRUCTION", "Ramp AI 採用率：營建業", "AI 採用", "%"),
+    ("RAMPAIHEALTHCARE", "Ramp AI 採用率：醫療保健", "AI 採用", "%"),
+    ("RAMPAIHOSPITALITY", "Ramp AI 採用率：住宿餐飲", "AI 採用", "%"),
+    ("RAMPAIENTERPRISE", "Ramp AI 採用率：大型企業", "AI 採用", "%"),
+    ("RAMPAIMIDMARKET", "Ramp AI 採用率：中型企業", "AI 採用", "%"),
+    ("RAMPAISMB", "Ramp AI 採用率：小型企業", "AI 採用", "%"),
 ]
 
 DAILY_START = "2014-01-01"

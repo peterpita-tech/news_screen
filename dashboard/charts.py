@@ -276,6 +276,47 @@ def build_monitor(fred: dict, yahoo: dict) -> list[dict]:
     return [p for p in panels if p["charts"]]
 
 
+# ---------------------------------------------------------------- 企業 AI 採用率（Ramp AI Index，經 FRED）
+RAMP_SRC = ("Ramp AI Index，經 FRED（聖路易聯邦準備銀行）取得，序列代號 RAMPAI*。"
+            "Copyright 2025–2026 Ramp Business Corporation。")
+
+
+def build_ramp(series: dict) -> list[dict]:
+    """series：fred_catalog.build() 的 series（已抓好，不重複請求）。"""
+    def grp(pid, no, title, sub, items, defs, kpis=()):
+        ss = [_s(name, C[i], series[sid]["data"]) for i, (sid, name) in enumerate(items) if (series.get(sid) or {}).get("data")]
+        return {"id": pid, "no": no, "title": title, "subtitle": sub, "years": 5, "range": "3Y", "kpis": list(kpis),
+                "charts": [{"unit": "%", "height": 300, "series": ss}] if ss else [],
+                "defs": [{"term": t, "text": x} for t, x in defs] + [{"term": "資料來源", "text": RAMP_SRC}]}
+
+    kpis = []
+    for sid, name in (("RAMPAIALL", "整體"), ("RAMPAIANTHROPIC", "Anthropic"), ("RAMPAIOPENAI", "OpenAI"), ("RAMPAIXAI", "xAI")):
+        d = (series.get(sid) or {}).get("data") or []
+        if len(d) < 2:
+            continue
+        note = f"{d[-1][0][:7]}　月變動 {d[-1][1] - d[-2][1]:+.1f} pp"
+        if len(d) > 12:
+            note += f"、年變動 {d[-1][1] - d[-13][1]:+.1f} pp"
+        kpis.append({"label": f"{name}採用率" if name == "整體" else f"{name} 採用率", "value": f"{d[-1][1]:.1f}%", "asof": note})
+
+    panels = [
+        grp("m-ramp", "A1", "企業 AI 採用率：整體與供應商", "資料來源：Ramp AI Index（經 FRED），美國企業，月資料",
+            [("RAMPAIALL", "整體"), ("RAMPAIANTHROPIC", "Anthropic"), ("RAMPAIOPENAI", "OpenAI"), ("RAMPAIXAI", "xAI")],
+            [("採用率", "當月有付費購買 AI 產品或服務的企業占比，依 Ramp 企業卡、發票與 ACH 付款紀錄計算。"),
+             ("供應商", "同一家企業可能同時付費給多家供應商，因此各家採用率不可相加。"),
+             ("解讀限制", "樣本為使用 Ramp 的美國企業，不等於全體企業；免費工具與員工自費不計入，實際使用率可能更高。歷史值可能修訂。")], kpis),
+        grp("m-ramp-ind", "A2", "企業 AI 採用率：依產業", "資料來源：Ramp AI Index（經 FRED），FRED 收錄的 7 個產業",
+            [("RAMPAITECH", "資訊業"), ("RAMPAIFINANCE", "金融保險"), ("RAMPAIMANUFACTURING", "製造業"), ("RAMPAIRETAIL", "零售業"),
+             ("RAMPAICONSTRUCTION", "營建業"), ("RAMPAIHEALTHCARE", "醫療保健"), ("RAMPAIHOSPITALITY", "住宿餐飲")],
+            [("產業分類", "由 Ramp 以內部模型依 NAICS 標準歸類。")]),
+        grp("m-ramp-size", "A3", "企業 AI 採用率：依企業規模", "資料來源：Ramp AI Index（經 FRED）",
+            [("RAMPAIENTERPRISE", "大型企業"), ("RAMPAIMIDMARKET", "中型企業"), ("RAMPAISMB", "小型企業")],
+            [("規模分類", "名稱依 FRED。與 Ramp 官網比對，FRED 的大型 / 中型 / 小型數值，分別對應官網的 Mid-Market / SMB / Micro-SMB；"
+              "官網另列的 Enterprise 未收錄於 FRED。")]),
+    ]
+    return [p for p in panels if p["charts"]]
+
+
 # ---------------------------------------------------------------- 市場概況圖表（指數化＝100）
 def build_overview(yahoo: dict) -> list[dict]:
     from .universe import META

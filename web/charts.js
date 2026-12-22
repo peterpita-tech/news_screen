@@ -73,7 +73,7 @@ function renderSet(set) {
 
 function panelHtml(p) {
     if (LQ.open[p.id] === undefined) LQ.open[p.id] = true;
-    if (!LQ.range[p.id]) LQ.range[p.id] = p.years >= 10 ? "10Y" : "1Y";
+    if (!LQ.range[p.id]) LQ.range[p.id] = p.range || (p.years >= 10 ? "10Y" : "1Y");
     const ranges = RANGES.filter(([k, d]) => d <= (p.years || 3) * 366 + 10);
     return `<section class="lq-panel ${LQ.open[p.id] ? "open" : ""}" id="lq-${p.id}">
       <header class="lq-hd" data-lqtoggle="${p.id}"><span class="lq-no">${p.no}</span><h3>${lqEsc(p.title)}</h3>
