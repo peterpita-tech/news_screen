@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import article, autofill, charts, fred_catalog, fetchers, indicators, integrate, market, news, scenarios, screener
+from . import article, autofill, charts, fred_catalog, fred_ext, fetchers, indicators, integrate, market, news, scenarios, screener
 from .themes import THEMES
 from .universe import META, OVERVIEW, UNIVERSE
 
@@ -66,7 +66,18 @@ def _fred_all(get, errors):
     return out
 
 
-def collect(demo: bool = False) -> dict:
+def _prev_fred_ext(cache_dir: Path | None):
+    """擴充序列的上一版：本機讀資料夾，GitHub Actions 讀已發布網站。"""
+    if cache_dir:
+        return lambda fn: (cache_dir / "fred_x" / fn).read_bytes()
+    url = os.environ.get("PREV_DATA_URL")
+    if url:
+        base = url.rsplit("/", 1)[0] + "/fred_x/"
+        return lambda fn: fetchers.http_get(base + fn, timeout=20, retries=0)
+    return None
+
+
+def collect(demo: bool = False, cache_dir: Path | None = None) -> dict:
     t0 = time.time()
     errors: list[str] = []
     if demo:
@@ -167,7 +178,13 @@ def collect(demo: bool = False) -> dict:
     chart_data = charts.build(fred, yahoo, valuation, manual.get("spx_fwd_pe"))
     chart_data["monitor"] = charts.build_monitor(fred, yahoo)
     fred_cat = fred_catalog.build(errors, dm.fred_catalog_get if demo else None)
+    if demo:
+        fx = fred_ext.build(errors, None, lambda ids: {i: dm.fred_series(i) for i in ids})
+    else:
+        fx = fred_ext.build(errors, _prev_fred_ext(cache_dir))
     chart_data["monitor"] += charts.build_ramp(fred_cat["series"])
+    fred_cat["series"].update({k: v for k, v in fx["series"].items() if k not in fred_cat["series"]})
+    fred_cat["cats"] = list(dict.fromkeys(fred_cat["cats"] + [s["cat"] for s in fx["series"].values()]))
     chart_data["overview"] = charts.build_overview(yahoo)
 
     ctx = indicators.Ctx(yahoo, fred, manual)
@@ -202,6 +219,7 @@ def collect(demo: bool = False) -> dict:
         "article_stats": art_stats,
         "charts": chart_data,
         "fred_catalog": fred_cat,
+        "fred_ext": fx,
         "spx_pe_ttm": valuation.get("pe", [[None, None]])[-1] if valuation.get("pe") else None,
         "market": {**{k: v for k, v in mk.items() if k != "rows"}, "rows": mk_rows},
         "names": _names(news_items, theme_sum, rows + mk_rows),
@@ -229,6 +247,11 @@ def write_all(folder: Path, data: dict) -> None:
     data["market_meta"] = {k: v for k, v in mk.items() if k != "rows"} | {"count": len(mk["rows"])}
     write(folder / "market.json", mk)
     write(folder / "charts.json", data.pop("charts", None) or {"panels": []})
+    fx = data.pop("fred_ext", None)
+    if fx:
+        for fn, d in fx["files"].items():
+            write(folder / "fred_x" / fn, d)
+        write(folder / "fred_x" / "index.json", fx["index"])
     write(folder / "fred.json", data.pop("fred_catalog", None) or {"series": {}})
     write(folder / "data.json", data)
 

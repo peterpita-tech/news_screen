@@ -79,6 +79,51 @@ class BuildTests(unittest.TestCase):
         self.assertIn("月變動 +3.0 pp、年變動 +14.0 pp", ps[0]["kpis"][0]["asof"])
         self.assertEqual(charts.build_ramp({}), [])
 
+class FredExtTests(unittest.TestCase):
+    def test_parse_csv_and_zip(self):
+        import io, zipfile
+        from dashboard import fred_ext as fx
+        a = b"observation_date,AA,BB\n2026-01-01,1.5,\n2026-02-01,.,2\n"
+        self.assertEqual(fx.parse_batch(a), {"AA": [("2026-01-01", 1.5)], "BB": [("2026-02-01", 2.0)]})
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("README.txt", "x")
+            z.writestr("monthly.csv", a)
+            z.writestr("daily.csv", b"observation_date,CC\n2026-01-02,3\n")
+        self.assertEqual(set(fx.parse_batch(buf.getvalue())), {"AA", "BB", "CC"})
+        self.assertEqual(fx.parse_batch(b"<html>error</html>"), {})
+
+    def test_daily_cache_and_fallback(self):
+        from datetime import datetime, timedelta, timezone
+        from dashboard import fred_catalog, fred_ext as fx
+        ids = [e[0] for e in fx.EXT]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertFalse(set(ids) & {c[0] for c in fred_catalog.CATALOG})
+        rows = [(f"2025-{m:02d}-01", float(m)) for m in range(1, 13)]
+        t0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        calls = []
+
+        def fetch(chunk):
+            calls.append(chunk)
+            return {i: rows for i in chunk}
+        first = fx.build([], None, fetch, t0)
+        self.assertEqual(len(first["series"]), len(ids))
+        store = {"index.json": json.dumps(first["index"]).encode(), **{k: json.dumps(v).encode() for k, v in first["files"].items()}}
+        calls.clear()
+        again = fx.build([], store.__getitem__, fetch, t0 + timedelta(hours=5))
+        self.assertEqual(calls, [])  # 20 小時內不重抓
+        self.assertEqual(again["files"], first["files"])
+
+        def broken(chunk):
+            raise RuntimeError("down")
+        errs = []
+        old = fx.build(errs, store.__getitem__, broken, t0 + timedelta(hours=30))
+        self.assertEqual(len(old["series"]), len(ids))  # 抓取失敗時沿用舊值，且下一輪會再試
+        self.assertEqual(old["index"]["fetched_at"], first["index"]["fetched_at"])
+        self.assertTrue(errs)
+        fx.build([], store.__getitem__, fetch, t0 + timedelta(hours=30))
+        self.assertTrue(calls)
+
 if __name__ == "__main__":
     unittest.main()
 

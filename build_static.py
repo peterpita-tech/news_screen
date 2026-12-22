@@ -31,6 +31,8 @@ def main():
         print(f"  {name}: {sum(1 for n in data.get('news', []) if name.lower() in n.get('source', '').lower().replace(' ', ''))} 則")
     fc = (data.get("fred_catalog") or {}).get("series", {})
     print(f"FRED 圖表序列：{len(fc)} 個")
+    fx = data.get("fred_ext") or {}
+    print(f"FRED 擴充序列：{len(fx.get('series', {}))} 個（新抓 {fx.get('fetched', 0)}、沿用 {fx.get('reused', 0)}，抓取時間 {(fx.get('index') or {}).get('fetched_at')}）")
     a = data.get("article_stats") or {}
     print(f"新聞內文節錄：沿用 {a.get('reused', 0)}、新抓 {a.get('fetched', 0)}、失敗 {a.get('failed', 0)}")
     mk = data.get("market") or {"rows": []}

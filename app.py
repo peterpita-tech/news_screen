@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import http.server
 import json
+import re
 import threading
 import time
 import traceback
@@ -30,7 +31,7 @@ def refresh(demo: bool) -> None:
         _state["busy"] = True
     try:
         print("[更新] 抓取新聞、行情與總經指標中…", flush=True)
-        data = build.collect(demo=demo)
+        data = build.collect(demo=demo, cache_dir=CACHE_DIR)
         build.write_all(CACHE_DIR, data)
         _state["last_error"] = ""
         c = data["counts"]
@@ -72,7 +73,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if path in ("/fred.json", "/charts.json") and (CACHE_DIR / path[1:]).exists():
+        if (path in ("/fred.json", "/charts.json") or re.fullmatch(r"/fred_x/\d+\.json", path)) and (CACHE_DIR / path[1:]).exists():
             body = (CACHE_DIR / path[1:]).read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")

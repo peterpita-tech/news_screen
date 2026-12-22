@@ -8,6 +8,31 @@ const FR_F = [["raw", "原始頻率"], ["m", "月平均"], ["q", "季平均"]];
 
 function frSeries(id) { return (FR.cat && FR.cat.series[id]) || FR.custom[id]; }
 
+// 擴充序列只在目錄放名稱，資料依分類分檔，第一次用到才下載（同檔只下載一次）
+const FR_FILES = {};
+async function frLoad(id) {
+  const s = frSeries(id);
+  if (!s || s.data) return !!s;
+  FR_FILES[s.x] = FR_FILES[s.x] || fetch(s.x + "?t=" + Date.now(), { cache: "no-store" }).then((r) => {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  });
+  try {
+    s.data = (await FR_FILES[s.x])[id];
+    if (!s.data) throw new Error("檔案中沒有此序列");
+    return true;
+  } catch (e) {
+    delete FR_FILES[s.x];
+    FR.msg = `${s.name}（${id}）載入失敗：${e.message}，請再點一次重試。`;
+    return false;
+  }
+}
+async function frPick(id) {
+  FR.msg = "";
+  if (await frLoad(id)) frAdd(id);
+  renderFred();
+}
+
 async function loadFred() {
   if (FR.cat) return renderFred();
   $("#frChart").innerHTML = '<div class="ev-empty">FRED 序列載入中…</div>';
@@ -21,6 +46,8 @@ async function loadFred() {
   }
   frFromHash();
   if (!FR.sel.length) ["UNRATE", "CPIAUCSL", "FEDFUNDS"].forEach((id) => frSeries(id) && frAdd(id, true));
+  const ok = await Promise.all(FR.sel.map((x) => frLoad(x.id)));
+  FR.sel = FR.sel.filter((x, i) => ok[i]);
   renderFred();
 }
 
@@ -48,7 +75,7 @@ function frRemove(id) { FR.sel = FR.sel.filter((x) => x.id !== id); }
 async function frCustom(id) {
   id = id.trim().toUpperCase();
   if (!id) return;
-  if (frSeries(id)) { frAdd(id); return renderFred(); }
+  if (frSeries(id)) return frPick(id);
   if (!/^[A-Z0-9_]{2,40}$/.test(id)) return toast("代號格式不正確");
   FR.msg = `正在即時查詢 ${id}…`; renderFred();
   try {
@@ -106,7 +133,7 @@ function renderFred() {
     <div class="fr-cats"><button data-frcat="" class="${!FR.cat_ ? "on" : ""}">全部</button>${cats.map((c) => `<button data-frcat="${lqEsc(c)}" class="${FR.cat_ === c ? "on" : ""}">${lqEsc(c)}</button>`).join("")}</div>
     <div class="fr-list">${list.map(([id, s]) => {
       const on = FR.sel.some((x) => x.id === id);
-      return `<div class="fr-item ${on ? "on" : ""}" data-fradd="${id}"><span class="fr-id">${id}</span><span class="fr-nm">${lqEsc(s.name)}</span><span class="fr-meta">${lqEsc(s.freq || "")}${s.unit ? " · " + lqEsc(s.unit) : ""}</span><span class="fr-plus">${on ? "✓" : "＋"}</span></div>`;
+      return `<div class="fr-item ${on ? "on" : ""}" data-fradd="${id}"><span class="fr-id">${id}</span><span class="fr-nm">${lqEsc(s.name)}</span><span class="fr-meta">${lqEsc(s.freq || "")}${s.unit ? " · " + lqEsc(s.unit) : ""}${s.last || s.data ? " · 至 " + (s.last || s.data[s.data.length - 1][0]).slice(0, s.freq === "日" || s.freq === "週" ? 10 : 7) : ""}</span><span class="fr-plus">${on ? "✓" : "＋"}</span></div>`;
     }).join("") || '<div class="small" style="padding:10px">沒有符合的序列，可在上方「輸入任意 FRED 代號」。</div>'}</div>
     <form class="fr-custom" id="frCustomForm"><input id="frCustomId" placeholder="輸入任意 FRED 代號，如 NAPM"><button class="solid" type="submit">加入</button></form>`;
   $("#frQ").addEventListener("input", (e) => { FR.q = e.target.value; const pos = e.target.selectionStart; renderFred(); const el = $("#frQ"); el.focus(); el.setSelectionRange(pos, pos); });
@@ -177,7 +204,7 @@ document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-fradd],[data-frrm],[data-frcat],[data-frt],[data-frf],[data-frcsv]");
   if (!t) return;
   const d = t.dataset;
-  if (d.fradd) { FR.sel.some((x) => x.id === d.fradd) ? frRemove(d.fradd) : frAdd(d.fradd); FR.msg = ""; }
+  if (d.fradd) { FR.sel.some((x) => x.id === d.fradd) ? frRemove(d.fradd) : frPick(d.fradd); FR.msg = ""; }
   else if (d.frrm) frRemove(d.frrm);
   else if (d.frcat !== undefined) FR.cat_ = d.frcat || null;
   else if (d.frt) FR.t = d.frt;

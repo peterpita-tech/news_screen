@@ -94,7 +94,7 @@ function drawPanel(p) {
   const days = RANGES.find((r) => r[0] === LQ.range[p.id])[1];
   const allT = p.charts.flatMap((ch) => ch.series.map((s) => s.data.length ? s.data[s.data.length - 1][2] : 0));
   const tMax = Math.max(...allT), tMin = tMax - days * 864e5;
-  const W = wrap.clientWidth || 800, ML = 52, MR = 18;
+  const W = wrap.clientWidth || 800, ML = p.id === "fredx" ? 72 : 52, MR = 18; // FRED 自訂圖可能有七位數刻度
   const x = (t) => ML + (t - tMin) / (tMax - tMin) * (W - ML - MR);
   p._geo = { tMin, tMax, ML, MR, W, x };
   p.charts.forEach((ch, ci) => {
@@ -117,7 +117,7 @@ function drawPanel(p) {
     ch._y = y; ch._H = H; ch._MT = MT; ch._MB = MB; ch._vis = vis;
     const ticks = niceTicks(lo, hi, H > 150 ? 4 : 3);
     let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${lqEsc(ch.series.map((s) => s.name).join("、"))}">`;
-    svg += ticks.map((v) => `<line x1="${ML}" x2="${W - MR}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${ML - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${fmtV(v, ch.unit === "十億美元" ? "" : ch.unit).replace(" bp", "")}</text>`).join("");
+    svg += ticks.map((v) => `<line x1="${ML}" x2="${W - MR}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${ML - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${fmtV(v, ["%", "倍", "bp", "百分點"].includes(ch.unit) ? ch.unit : "").replace(/ (bp|pp)$/, "")}</text>`).join("");
     if (lo < 0 && hi > 0) svg += `<line x1="${ML}" x2="${W - MR}" y1="${y(0)}" y2="${y(0)}" class="zero"/>`;
     if (ch.index) svg += `<line x1="${ML}" x2="${W - MR}" y1="${y(100)}" y2="${y(100)}" class="zero"/>`;
     for (const r of ch.refs || []) svg += `<line x1="${ML}" x2="${W - MR}" y1="${y(r.v)}" y2="${y(r.v)}" class="ref lv${r.lv}"/><text x="${W - MR - 4}" y="${y(r.v) - 4}" class="reflab lv${r.lv}" text-anchor="end">${lqEsc(r.label)}</text>`;
