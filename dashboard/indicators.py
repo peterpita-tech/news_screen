@@ -217,7 +217,7 @@ def build(ctx: Ctx) -> list[dict]:
     r = _base("margin_ratio", "credit", "credit", "台股信用槓桿", "台股大盤融資維持率", "%",
               "正常 160–175%｜追繳壓力 <140%｜系統性斷頭 <130%",
               {2: "跌破 130% 且融資單日大減逾百億時準備左側抄底", 1: "降低中小型高融資股", 0: "正常"},
-              "國泰台灣高股息、台灣貨幣市場基金", "手動（證交所 / 券商資訊）")
+              "國泰台灣高股息、台灣貨幣市場基金", "證交所融資餘額 × 收盤價計算")
     v, d, note = ctx.man("margin_ratio")
     add(_finish(r, v, d, lvl_below(v, 140, 130), "{:.1f}%", note=note))
 
@@ -284,7 +284,7 @@ def build(ctx: Ctx) -> list[dict]:
     r = _base("foreign_fut", "tw", "credit", "外資籌碼", "外資台指期淨未平倉（口，負值 = 淨空）", "口",
               "正常 ±15,000｜警戒淨空 >30,000｜極端淨空 >45,000",
               {2: "極端壓制：降低多頭部位，買入 Put 或反向 ETF 防禦", 1: "降低個股多頭部位", 0: "正常對沖"},
-              "台指期 Put、反向 ETF", "手動（期交所三大法人）")
+              "台指期 Put、反向 ETF", "期交所三大法人")
     v, d, note = ctx.man("foreign_futures_net_oi")
     lv = None if v is None else (2 if v < -45000 else 1 if v < -30000 else 0)
     add(_finish(r, v, d, lv, "{:+,.0f}", note=note))

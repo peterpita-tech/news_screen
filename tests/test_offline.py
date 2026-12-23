@@ -146,6 +146,30 @@ class ValuationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self._run(6)
 
+class TwOfficialTests(unittest.TestCase):
+    def test_margin_ratio_and_futures(self):
+        from datetime import datetime
+        from dashboard import autofill as af
+
+        def get(url, **k):
+            if "taifex" in url:
+                return json.dumps([{"Date": "20261222", "ContractCode": "臺股期貨", "Item": i, "OpenInterest(Net)": n,
+                                    "OpenInterest(Long)": "3849", "OpenInterest(Short)": "109015"}
+                                   for i, n in (("投信", "5"), ("外資及陸資", "-105166"))]).encode()
+            if "20261223" in url:  # 當日尚未公布 → 往前一個交易日
+                return json.dumps({"stat": "很抱歉，沒有符合條件的資料!"}).encode()
+            if "MI_MARGN" in url:
+                tb = [{"data": [["融資金額(仟元)", "", "", "", "", "1,000"]]},
+                      {"data": [["2330", "台積電", "", "", "", "", "1"], ["0050", "台灣50", "", "", "", "", "10"]]}]
+            else:
+                tb = [{}, {"fields": ["證券代號", "收盤價"], "data": [["2330", "1,000.00"], ["0050", "60.0"]]}]
+            return json.dumps({"stat": "OK", "date": "20261222", "tables": tb}).encode()
+        with mock.patch.object(fetchers, "http_get", side_effect=get):
+            m, f = af.margin_ratio(datetime(2026, 12, 23)), af.foreign_futures()
+        self.assertEqual((m["value"], m["asof"]), (160.0, "2026-12-22"))
+        self.assertEqual((f["value"], f["asof"]), (-105166, "2026-12-22"))
+        self.assertTrue(af.merge({"margin_ratio": {"value": 1, "asof": "2026-12-22"}}, {"margin_ratio": m})["margin_ratio"]["auto"])
+
 if __name__ == "__main__":
     unittest.main()
 

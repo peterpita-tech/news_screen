@@ -10,7 +10,7 @@ import json
 import re
 import time
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from . import fetchers
 
@@ -153,6 +153,74 @@ def search_values(errors: list[str]) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- 期交所 / 證交所官方資料
+TAIFEX_URL = "https://openapi.taifex.com.tw/v1/MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate"
+TWSE = "https://www.twse.com.tw/rwd/zh/"
+
+
+def foreign_futures() -> dict:
+    """外資及陸資臺股期貨（大台）未平倉淨額。"""
+    for r in json.loads(fetchers.http_get(TAIFEX_URL, timeout=25)):
+        if r.get("ContractCode") == "臺股期貨" and "外資" in r.get("Item", ""):
+            d = datetime.strptime(r["Date"], "%Y%m%d").strftime("%Y-%m-%d")
+            net, lo, sh = (int(r[k]) for k in ("OpenInterest(Net)", "OpenInterest(Long)", "OpenInterest(Short)"))
+            return {"value": net, "asof": d, "auto": True, "official": True,
+                    "note": f"自動：期交所三大法人，臺股期貨外資多單 {lo:,} 口、空單 {sh:,} 口"}
+    raise ValueError("期交所資料中找不到外資臺股期貨")
+
+
+def _twse(path: str, day: str, extra: str) -> list[dict]:
+    d = json.loads(fetchers.http_get(f"{TWSE}{path}?date={day}&{extra}&response=json", timeout=40, retries=1))
+    return d.get("tables") or [] if d.get("stat") == "OK" and str(d.get("date")) == day else []
+
+
+def _tw_num(s) -> float | None:
+    try:
+        return float(str(s).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def margin_ratio(today: datetime | None = None) -> dict:
+    """上市融資維持率 = Σ(融資餘額股數 × 收盤價) ÷ 融資金額。融資餘額約 21 時後公布，故由今天往回找最近一個有資料的交易日。"""
+    today = today or datetime.now(timezone(timedelta(hours=8)))
+    for k in range(12):
+        t = today - timedelta(days=k)
+        if t.weekday() >= 5:
+            continue
+        day = t.strftime("%Y%m%d")
+        tables = _twse("marginTrading/MI_MARGN", day, "selectType=ALL")
+        if len(tables) < 2 or not tables[1].get("data"):
+            continue
+        amt = next((_tw_num(r[5]) for r in tables[0]["data"] if r[0].startswith("融資金額")), None)
+        px = {}
+        for tb in _twse("afterTrading/MI_INDEX", day, "type=ALLBUT0999"):
+            f = tb.get("fields") or []
+            if "證券代號" in f and "收盤價" in f:
+                i, j = f.index("證券代號"), f.index("收盤價")
+                px.update({r[i].strip(): _tw_num(r[j]) for r in tb["data"]})
+        lots = {r[0].strip(): _tw_num(r[6]) or 0 for r in tables[1]["data"]}
+        covered = sum(v for c, v in lots.items() if px.get(c))
+        if not amt or covered < sum(lots.values()) * 0.98:
+            raise ValueError(f"證交所 {day} 融資金額或收盤價不完整")
+        v = sum(n * 1000 * px[c] for c, n in lots.items() if px.get(c)) / (amt * 1000) * 100
+        if not 100 < v < 300:
+            raise ValueError(f"融資維持率計算結果異常：{v:.1f}")
+        return {"value": round(v, 1), "asof": t.strftime("%Y-%m-%d"), "auto": True, "official": True,
+                "note": f"自動：依證交所融資餘額 × 收盤價計算（上市），融資金額 {amt / 1e5:,.0f} 億元"}
+    raise ValueError("證交所近 12 日無融資資料")
+
+
+def tw_official(errors: list[str]) -> dict:
+    out = {}
+    for key, name, fn in (("foreign_futures_net_oi", "期交所外資期貨", foreign_futures), ("margin_ratio", "證交所融資維持率", margin_ratio)):
+        try:
+            out[key] = fn()
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{name}：{str(e)[:100]}")
+    return out
+
+
 # ---------------------------------------------------------------- 資本支出（Yahoo 財報）
 def _quarterly_capex(sym: str) -> list[tuple[str, float]]:
     now = int(time.time())
@@ -222,6 +290,7 @@ def collect(yahoo: dict, errors: list[str]) -> dict:
     out.update(proxy_values(yahoo))
     out.update(capex_values(errors))
     out.update(search_values(errors))
+    out.update(tw_official(errors))  # 官方資料優先於新聞標題
     return out
 
 
@@ -230,6 +299,7 @@ def merge(manual: dict, auto: dict) -> dict:
     merged = dict(manual)
     for k, a in auto.items():
         m = manual.get(k) or {}
-        if m.get("value") is None or (a.get("asof") or "") > (m.get("asof") or ""):
+        if m.get("value") is None or (a.get("asof") or "") > (m.get("asof") or "") or (
+                a.get("official") and a.get("asof") == m.get("asof")):
             merged[k] = {**a, "note": a["note"]}
     return merged
