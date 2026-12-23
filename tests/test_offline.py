@@ -170,6 +170,12 @@ class TwOfficialTests(unittest.TestCase):
         self.assertEqual((f["value"], f["asof"]), (-105166, "2026-12-22"))
         self.assertTrue(af.merge({"margin_ratio": {"value": 1, "asof": "2026-12-22"}}, {"margin_ratio": m})["margin_ratio"]["auto"])
 
+    def test_foreign_futures_levels(self):
+        from dashboard import indicators
+        for v, lv in ((-85000, 0), (-85001, 1), (-100000, 1), (-105166, 2), (5000, 0)):
+            rows = indicators.build(indicators.Ctx({}, {}, {"foreign_futures_net_oi": {"value": v, "asof": "2026-12-22"}}))
+            self.assertEqual(next(r for r in rows if r["key"] == "foreign_fut")["level"], lv, v)
+
 if __name__ == "__main__":
     unittest.main()
 

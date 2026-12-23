@@ -282,11 +282,13 @@ def build(ctx: Ctx) -> list[dict]:
     add(_finish(r, v, d, lv, "{:.0f} 分", status=st, note=note))
 
     r = _base("foreign_fut", "tw", "credit", "外資籌碼", "外資台指期淨未平倉（口，負值 = 淨空）", "口",
-              "正常 ±15,000｜警戒淨空 >30,000｜極端淨空 >45,000",
+              "正常：淨空 ≤85,000｜警戒淨空 >85,000｜極端淨空 >100,000（依近一年分布，2026-12 訂）",
               {2: "極端壓制：降低多頭部位，買入 Put 或反向 ETF 防禦", 1: "降低個股多頭部位", 0: "正常對沖"},
               "台指期 Put、反向 ETF", "期交所三大法人")
     v, d, note = ctx.man("foreign_futures_net_oi")
-    lv = None if v is None else (2 if v < -45000 else 1 if v < -30000 else 0)
+    # 2025-12-22～2026-12-22 共 242 個交易日：第 75 百分位約 85,000 口、第 92 百分位約 100,000 口。
+    # 2026 年 6 月起水位整體墊高（先前多在 2～5 萬口），舊門檻 30,000 / 45,000 會長期觸發；水位再度改變時需重訂。
+    lv = None if v is None else (2 if v < -100000 else 1 if v < -85000 else 0)
     add(_finish(r, v, d, lv, "{:+,.0f}", note=note))
 
     r = _base("export_orders", "tw", "macro", "外銷動能", "外銷訂單年增率", "%",
