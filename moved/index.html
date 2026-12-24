@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>已移到 Equity Atlas</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://peterpita-tech.github.io/Peterpita/">
+<script>
+// FRED 圖表的組合帶到新的總經圖表，其他頁面回到首頁
+const h=location.hash,q=new URLSearchParams(h.split('?')[1]||'');
+location.replace('../Peterpita/#/'+(h.startsWith('#fred')?'tools/macro'+(q.get('s')?`?s=${q.get('s')}&t=${{yoy:'yoy',idx:'idx'}[q.get('t')]||'raw'}&r=10`:''):/news/.test(h)?'news':''));
+</script>
+</head>
+<body><p style="font:18px/1.7 sans-serif;padding:24px"><a href="../Peterpita/">全球新聞與指標已併入 Equity Atlas，請按這裡。</a></p></body>
+</html>
