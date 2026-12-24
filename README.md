@@ -1,5 +1,7 @@
 # 全球新聞與指標監控儀表板（news_screen）
 
+> 已併入 [Equity Atlas](https://peterpita-tech.github.io/Peterpita/)，程式在 [Peterpita/pipeline](https://github.com/peterpita-tech/Peterpita/tree/HEAD/pipeline)。這個專案不再更新，網址會自動轉過去。
+
 情境分析║全球新聞 → 主題 → 受惠 / 受壓標的，加上總經、信用、美股評價、台股動能、AI 專項、地緣外匯的**分級觸發監控**，以及**全市場篩選**（美、台、日、韓、港陸、歐、新興市場個股＋產業 / 國家 / 債券 / 商品 ETF、期貨、外匯、加密）。
 
 版面採黑字淺色系、深綠表頭、金褐色面向標籤，比照季度檢視表的樣式。
